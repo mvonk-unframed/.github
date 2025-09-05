@@ -1,0 +1,10 @@
+{
+  "name": "GitFlow Automation",
+  "description": "Automatiseert GitFlow workflow met automatische PR's voor feature, release en hotfix branches, plus synchronisatie tussen main/master en develop branches.",
+  "iconName": "git-branch",
+  "categories": [
+    "Continuous Integration",
+    "Git",
+    "Automation"
+  ]
+}

@@ -1,0 +1,154 @@
+name: GitFlow Automation
+
+on:
+  push:
+    branches:
+      - 'feature/*'
+      - 'release/*'
+      - 'hotfix/*'
+      - 'master'
+      - 'main'
+
+jobs:
+  # Feature → PR naar develop
+  feature-pr:
+    if: startsWith(github.ref_name, 'feature/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: peter-evans/create-pull-request@v6
+        with:
+          branch: ${{ github.ref_name }}
+          base: develop
+          title: "Feature: ${{ github.ref_name }} → develop"
+          body: |
+            ## Feature Pull Request
+            
+            Automatisch gegenereerde PR van feature branch naar develop.
+            
+            **Branch:** `${{ github.ref_name }}`
+            **Target:** `develop`
+            
+            ### Checklist
+            - [ ] Code review uitgevoerd
+            - [ ] Tests toegevoegd/bijgewerkt
+            - [ ] Documentatie bijgewerkt indien nodig
+
+  # Release → PR naar master/main
+  release-pr:
+    if: startsWith(github.ref_name, 'release/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Determine main branch
+        id: main-branch
+        run: |
+          if git show-ref --verify --quiet refs/remotes/origin/main; then
+            echo "branch=main" >> $GITHUB_OUTPUT
+          else
+            echo "branch=master" >> $GITHUB_OUTPUT
+          fi
+      - uses: peter-evans/create-pull-request@v6
+        with:
+          branch: ${{ github.ref_name }}
+          base: ${{ steps.main-branch.outputs.branch }}
+          title: "Release: ${{ github.ref_name }} → ${{ steps.main-branch.outputs.branch }}"
+          body: |
+            ## Release Pull Request
+            
+            Automatisch gegenereerde PR van release branch naar ${{ steps.main-branch.outputs.branch }}.
+            
+            **Branch:** `${{ github.ref_name }}`
+            **Target:** `${{ steps.main-branch.outputs.branch }}`
+            
+            ### Release Checklist
+            - [ ] Versienummer bijgewerkt
+            - [ ] Changelog bijgewerkt
+            - [ ] Tests succesvol uitgevoerd
+            - [ ] Release notes voorbereid
+
+  # Hotfix → PR naar master/main
+  hotfix-pr:
+    if: startsWith(github.ref_name, 'hotfix/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Determine main branch
+        id: main-branch
+        run: |
+          if git show-ref --verify --quiet refs/remotes/origin/main; then
+            echo "branch=main" >> $GITHUB_OUTPUT
+          else
+            echo "branch=master" >> $GITHUB_OUTPUT
+          fi
+      - uses: peter-evans/create-pull-request@v6
+        with:
+          branch: ${{ github.ref_name }}
+          base: ${{ steps.main-branch.outputs.branch }}
+          title: "Hotfix: ${{ github.ref_name }} → ${{ steps.main-branch.outputs.branch }}"
+          body: |
+            ## Hotfix Pull Request
+            
+            🚨 **URGENT** - Automatisch gegenereerde PR van hotfix branch naar ${{ steps.main-branch.outputs.branch }}.
+            
+            **Branch:** `${{ github.ref_name }}`
+            **Target:** `${{ steps.main-branch.outputs.branch }}`
+            
+            ### Hotfix Checklist
+            - [ ] Probleem geïdentificeerd en opgelost
+            - [ ] Tests toegevoegd voor de fix
+            - [ ] Impact assessment uitgevoerd
+            - [ ] Rollback plan beschikbaar
+
+  # Master/Main → Sync naar develop (directe merge, geen PR)
+  sync-develop:
+    if: github.ref_name == 'master' || github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Check if develop branch exists
+        id: check-develop
+        run: |
+          if git show-ref --verify --quiet refs/remotes/origin/develop; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Sync to develop
+        if: steps.check-develop.outputs.exists == 'true'
+        run: |
+          git fetch origin develop:develop
+          git checkout develop
+          git merge ${{ github.ref_name }} --no-edit --strategy-option=theirs || {
+            echo "Merge conflict detected. Manual intervention required."
+            exit 1
+          }
+          git push origin develop
+
+      - name: Create develop branch if it doesn't exist
+        if: steps.check-develop.outputs.exists == 'false'
+        run: |
+          git checkout -b develop
+          git push origin develop
